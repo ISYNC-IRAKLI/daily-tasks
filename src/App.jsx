@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Plus, ChevronLeft, ChevronRight, Clock, MessageSquare, CornerDownRight, Trash2, X, Check, Circle,
   Loader, Ban, Settings, History, CalendarDays, Bell, BellRing, Download, Upload, FolderOpen, Send, ArrowRight, RefreshCw, AlertTriangle, Search,
@@ -409,32 +410,50 @@ function StatusIcon({ status, size = 20 }) {
   return <span className="block rounded-full border-2 border-[#c9c9c9] transition-colors group-hover/st:border-ink" style={{ width: size, height: size }} />
 }
 
-function StatusMenu({ value, onChange, align = 'right' }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
+// The menu is rendered into <body> with fixed positioning, so no row or panel can ever cover it.
+// It opens below the badge, or above it when there is not enough room underneath.
+function StatusMenu({ value, onChange }) {
+  const [pos, setPos] = useState(null)
+  const btnRef = useRef(null)
+  const menuRef = useRef(null)
+  const MENU_H = STATUS_ORDER.length * 40 + 14
+  const toggle = () => {
+    if (pos) return setPos(null)
+    const r = btnRef.current.getBoundingClientRect()
+    const below = window.innerHeight - r.bottom
+    const up = below < MENU_H + 16 && r.top > MENU_H + 16
+    setPos({ right: Math.max(8, window.innerWidth - r.right), top: up ? r.top - MENU_H - 8 : r.bottom + 8, up })
+  }
   useEffect(() => {
-    if (!open) return
-    const h = (e) => { if (!ref.current?.contains(e.target)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [open])
+    if (!pos) return
+    const close = (e) => { if (!menuRef.current?.contains(e.target) && !btnRef.current?.contains(e.target)) setPos(null) }
+    const shut = () => setPos(null)
+    const esc = (e) => { if (e.key === 'Escape') setPos(null) }
+    document.addEventListener('mousedown', close)
+    window.addEventListener('resize', shut)
+    window.addEventListener('scroll', shut, true)
+    window.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('resize', shut); window.removeEventListener('scroll', shut, true); window.removeEventListener('keydown', esc) }
+  }, [pos])
   const s = STATUSES[value]
   return (
-    <div ref={ref} className="relative" onClick={(e) => e.stopPropagation()}>
-      <button onClick={() => setOpen((o) => !o)} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[12px] transition ${s.tone} hover:brightness-95`}>
+    <div onClick={(e) => e.stopPropagation()}>
+      <button ref={btnRef} onClick={toggle} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[12px] transition ${s.tone} hover:brightness-95`}>
         <span className="h-1.5 w-1.5 rounded-full" style={{ background: s.dot }} />{s.label}
       </button>
-      {open && (
-        <div className={`absolute top-full z-30 mt-2 w-52 animate-fadeUp overflow-hidden rounded-2xl border border-line bg-white p-1.5 shadow-[0_12px_40px_rgba(0,0,0,.10)] ${align === 'right' ? 'right-0' : 'left-0'}`}>
+      {pos && createPortal(
+        <div ref={menuRef} onClick={(e) => e.stopPropagation()} style={{ top: pos.top, right: pos.right }}
+          className="fixed z-[100] w-56 animate-fadeUp rounded-2xl border border-line bg-white p-1.5 shadow-[0_16px_50px_rgba(0,0,0,.16)]">
           {STATUS_ORDER.map((k) => (
-            <button key={k} onClick={() => { onChange(k); setOpen(false) }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] transition hover:bg-soft ${k === value ? 'font-medium' : ''}`}>
-              <StatusIcon status={k} size={15} />
+            <button key={k} onClick={() => { onChange(k); setPos(null) }}
+              className={`flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-[14px] transition hover:bg-soft ${k === value ? 'bg-soft font-medium' : ''}`}>
+              <StatusIcon status={k} size={16} />
               <span className="flex-1">{STATUSES[k].label}</span>
               {k === value && <Check size={14} />}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

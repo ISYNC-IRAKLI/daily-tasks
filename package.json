@@ -1,7 +1,7 @@
 {
   "name": "daily-tasks",
   "productName": "Daily Tasks",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "ყოველდღიური ტასკების მენეჯერი",
   "author": "Daily Tasks",
   "private": true,
