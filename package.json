@@ -56,7 +56,7 @@
         "provider": "github",
         "owner": "ISYNC-IRAKLI",
         "repo": "daily-tasks",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ]
   },

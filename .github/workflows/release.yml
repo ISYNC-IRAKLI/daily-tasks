@@ -10,17 +10,43 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
-      - name: Build and publish to GitHub Releases
+
+      - name: Prepare draft release
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "V=$V" >> "$GITHUB_ENV"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            if gh release view "v$V" --json assets -q '.assets[].name' | grep -q '\.exe$'; then
+              echo "v$V is already released - nothing to do"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+            fi
+            gh release delete "v$V" --yes --cleanup-tag || true
+          fi
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Daily Tasks $V" --notes "Daily Tasks $V"
+
+      - if: env.SKIP != '1'
+        run: npm ci
+
+      - if: env.SKIP != '1'
+        name: Build installer and upload to the draft release
         run: npm run release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - if: env.SKIP != '1'
+        name: Publish release
+        shell: bash
+        run: gh release edit "v$V" --draft=false --latest
