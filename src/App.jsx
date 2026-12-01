@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import {
   STATUSES, STATUS_ORDER, CATEGORIES, OPEN, uid, todayKey, addDays, fmtDay, fmtDayFull, weekday, relDay, fmtStamp, nowHM,
-  isOverdue, deadlineDate, rollover, sortTasks, toCSV, sampleData, SEED_ID, OLD_SAMPLE_TITLES, fromKey, MONTHS,
+  isOverdue, deadlineDate, rollover, sortTasks, toCSV, sampleData, migrate, SEED_ID, OLD_SAMPLE_TITLES, fromKey, MONTHS,
 } from './lib.js'
 import { loadData, saveData, flush, notify, exportFile, importFile, isDesktop, desktop } from './storage.js'
 
@@ -45,7 +45,7 @@ export default function App() {
       let list = data?.tasks ?? sampleData()
       // Installs that still hold the old demo tasks get the real starting list instead (user-added tasks are kept)
       if (data && data.seed !== SEED_ID) list = [...sampleData(), ...list.filter((t) => !OLD_SAMPLE_TITLES.includes(t.title))]
-      const { tasks: rolled, moved } = rollover(list, todayKey(), s.carryBlocked)
+      const { tasks: rolled, moved } = rollover(migrate(list), todayKey(), s.carryBlocked)
       setTasks(rolled)
       setSettings(s)
       setReady(true)
@@ -121,9 +121,9 @@ export default function App() {
     if ('deadline' in patch || 'date' in patch) { next.notifiedPre = false; next.notifiedDue = false; next.lastNotified = null }
     return next
   }))
-  const addTask = ({ title, deadline, category }) => {
+  const addTask = ({ title, deadline, category, urgent }) => {
     const iso = new Date().toISOString()
-    const t = { id: uid(), title: title.trim(), status: 'todo', date: day, originDate: day, deadline: deadline || null, category: category || null,
+    const t = { id: uid(), title: title.trim(), status: urgent ? 'urgent' : 'todo', date: day, originDate: day, deadline: deadline || null, category: category || null,
       comments: [], carried: 0, days: [], createdAt: iso, updatedAt: iso }
     setTasks((ts) => [...ts, t])
     return t
@@ -141,7 +141,7 @@ export default function App() {
   const dayTasks = useMemo(() => tasks.filter((t) => t.date === day), [tasks, day])
   const movedOut = useMemo(() => (day < today ? tasks.filter((t) => t.date !== day && (t.days || []).includes(day)) : []), [tasks, day, today])
   const counts = useMemo(() => {
-    const c = { all: dayTasks.length, todo: 0, progress: 0, done: 0, blocked: 0 }
+    const c = { all: dayTasks.length, todo: 0, urgent: 0, progress: 0, done: 0, blocked: 0 }
     dayTasks.forEach((t) => c[t.status]++)
     return c
   }, [dayTasks])
@@ -360,11 +360,12 @@ function QuickAdd({ onAdd, day, today }) {
   const [title, setTitle] = useState('')
   const [deadline, setDeadline] = useState('')
   const [category, setCategory] = useState('')
+  const [urgent, setUrgent] = useState(false)
   const submit = (e) => {
     e?.preventDefault()
     if (!title.trim()) return
-    onAdd({ title, deadline, category })
-    setTitle(''); setDeadline('')
+    onAdd({ title, deadline, category, urgent })
+    setTitle(''); setDeadline(''); setUrgent(false)
   }
   return (
     <form onSubmit={submit} className="mt-10">
@@ -382,6 +383,10 @@ function QuickAdd({ onAdd, day, today }) {
             className="rounded-full border border-line px-2.5 py-1 text-ink transition hover:border-ink focus:border-ink" />
           {deadline && <button type="button" onClick={() => setDeadline('')} className="text-mute hover:text-ink"><X size={13} /></button>}
         </label>
+        <button type="button" onClick={() => setUrgent((u) => !u)}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 transition-colors ${urgent ? 'border-[#e5484d] bg-[#e5484d] text-white' : 'border-line text-[#c4262b] hover:border-[#e5484d]'}`}>
+          <AlertTriangle size={13} /> სასწრაფო
+        </button>
         <div className="flex items-center gap-1.5">
           <span className="mr-1 text-mute">კატეგორია</span>
           {Object.entries(CATEGORIES).map(([k, c]) => (
@@ -399,6 +404,7 @@ function StatusIcon({ status, size = 20 }) {
   const c = STATUSES[status].dot
   if (status === 'done') return <span className="grid place-items-center rounded-full" style={{ width: size, height: size, background: c }}><Check size={size * 0.6} color="#fff" strokeWidth={3} /></span>
   if (status === 'progress') return <span className="grid place-items-center rounded-full border-2" style={{ width: size, height: size, borderColor: c }}><span className="rounded-full" style={{ width: size * 0.4, height: size * 0.4, background: c }} /></span>
+  if (status === 'urgent') return <span className="grid place-items-center rounded-full font-bold leading-none text-white" style={{ width: size, height: size, background: c, fontSize: size * 0.62 }}>!</span>
   if (status === 'blocked') return <span className="grid place-items-center rounded-full" style={{ width: size, height: size, background: c }}><X size={size * 0.6} color="#fff" strokeWidth={3} /></span>
   return <span className="block rounded-full border-2 border-[#c9c9c9] transition-colors group-hover/st:border-ink" style={{ width: size, height: size }} />
 }
@@ -434,7 +440,7 @@ function StatusMenu({ value, onChange, align = 'right' }) {
   )
 }
 
-const NEXT = { todo: 'progress', progress: 'done', done: 'todo', blocked: 'todo' }
+const NEXT = { todo: 'progress', urgent: 'progress', progress: 'done', done: 'todo', blocked: 'todo' }
 
 function TaskRow({ t, i, now, today, selected, onSelect, onUpdate, onRemove }) {
   const overdue = t.date === today && isOverdue(t, now)
@@ -443,14 +449,14 @@ function TaskRow({ t, i, now, today, selected, onSelect, onUpdate, onRemove }) {
   const soon = mins !== null && mins > 0 && mins <= 60
   return (
     <li onClick={onSelect} style={{ animationDelay: `${Math.min(i, 10) * 25}ms` }}
-      className={`group relative flex animate-fadeUp cursor-pointer items-center gap-4 border-b border-line py-4 pl-1 pr-2 transition-colors ${selected ? 'bg-soft' : 'hover:bg-[#fafafa]'}`}>
-      {overdue && <span className="absolute left-[-14px] top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-full bg-[#e5484d]" />}
+      className={`group relative flex animate-fadeUp cursor-pointer focus-within:z-20 items-center gap-4 border-b border-line py-4 pl-1 pr-2 transition-colors ${selected ? 'bg-soft' : 'hover:bg-[#fafafa]'}`}>
+      {(overdue || t.status === 'urgent') && <span className="absolute left-[-14px] top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-full bg-[#e5484d]" />}
       <button title={`შემდეგი სტატუსი: ${STATUSES[NEXT[t.status]].label}`} onClick={(e) => { e.stopPropagation(); onUpdate(t.id, { status: NEXT[t.status] }) }}
         className="group/st shrink-0 transition-transform active:scale-90">
         <StatusIcon status={t.status} />
       </button>
       <div className="min-w-0 flex-1">
-        <div className={`line-clamp-2 text-[16px] transition-colors ${closed ? 'text-mute' : ''} ${t.status === 'done' ? 'line-through decoration-[#bbb]' : ''}`}>{t.title}</div>
+        <div className={`line-clamp-2 text-[16px] transition-colors ${closed ? 'text-mute' : ''} ${t.status === 'done' ? 'line-through decoration-[#bbb]' : ''} ${t.status === 'urgent' ? 'font-medium text-[#c4262b]' : ''}`}>{t.title}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-mute">
           {t.deadline && (
             <span className={`inline-flex items-center gap-1 ${overdue ? 'font-medium text-[#e5484d]' : soon ? 'text-[#c27c0e]' : ''}`}>
@@ -459,7 +465,7 @@ function TaskRow({ t, i, now, today, selected, onSelect, onUpdate, onRemove }) {
           )}
           {t.carried > 0 && <span className="inline-flex items-center gap-1"><CornerDownRight size={12} />გადმოტანილი · {t.carried} დღე</span>}
           {t.comments?.length > 0 && <span className="inline-flex items-center gap-1"><MessageSquare size={12} />{t.comments.length}</span>}
-          {t.category && <span className={t.category === 'urgent' ? 'text-[#c4262b]' : ''}>{CATEGORIES[t.category]?.label}</span>}
+          {CATEGORIES[t.category] && <span>{CATEGORIES[t.category].label}</span>}
           {t.comments?.length > 0 && <span className="max-w-[320px] truncate italic">„{t.comments[t.comments.length - 1].text}“</span>}
         </div>
       </div>
@@ -600,7 +606,7 @@ const Section = ({ label, children }) => (
 function HistoryView({ tasks, today, onOpen }) {
   const days = useMemo(() => {
     const map = new Map()
-    const touch = (d) => { if (!map.has(d)) map.set(d, { day: d, todo: 0, progress: 0, done: 0, blocked: 0, moved: 0, total: 0 }); return map.get(d) }
+    const touch = (d) => { if (!map.has(d)) map.set(d, { day: d, todo: 0, urgent: 0, progress: 0, done: 0, blocked: 0, moved: 0, total: 0 }); return map.get(d) }
     tasks.forEach((t) => {
       const r = touch(t.date); r[t.status]++; r.total++
       ;(t.days || []).forEach((d) => { if (d !== t.date) { const x = touch(d); x.moved++; x.total++ } })
@@ -642,7 +648,7 @@ function HistoryView({ tasks, today, onOpen }) {
                 </div>
                 <div className="flex-1">
                   <div className="flex h-[6px] w-full overflow-hidden rounded-full bg-line">
-                    {['done', 'progress', 'todo', 'blocked'].map((s) => d[s] > 0 && <div key={s} style={{ width: `${(d[s] / d.total) * 100}%`, background: STATUSES[s].dot }} />)}
+                    {['done', 'urgent', 'progress', 'todo', 'blocked'].map((s) => d[s] > 0 && <div key={s} style={{ width: `${(d[s] / d.total) * 100}%`, background: STATUSES[s].dot }} />)}
                     {d.moved > 0 && <div style={{ width: `${(d.moved / d.total) * 100}%`, background: '#d6d6d6' }} />}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-4 text-[12px] text-mute">

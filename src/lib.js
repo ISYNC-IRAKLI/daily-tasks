@@ -26,17 +26,17 @@ export const relDay = (k) => {
 // ---------- statuses ----------
 export const STATUSES = {
   todo: { label: 'შესასრულებელი', dot: '#9a9a9a', tone: 'text-[#555] bg-[#f1f1f1]' },
+  urgent: { label: 'სასწრაფო', dot: '#e5484d', tone: 'text-white bg-[#e5484d]' },
   progress: { label: 'მიმდინარე', dot: '#2f6bff', tone: 'text-[#1f4fd1] bg-[#eef3ff]' },
   done: { label: 'შესრულებული', dot: '#17a34a', tone: 'text-[#13803b] bg-[#ecf8f0]' },
-  blocked: { label: 'ვერ სრულდება', dot: '#e5484d', tone: 'text-[#c4262b] bg-[#fdeeee]' },
+  blocked: { label: 'ვერ სრულდება', dot: '#d97706', tone: 'text-[#a35a00] bg-[#fff4e5]' },
 }
-export const STATUS_ORDER = ['todo', 'progress', 'done', 'blocked']
-export const OPEN = (s) => s === 'todo' || s === 'progress'
+export const STATUS_ORDER = ['todo', 'urgent', 'progress', 'done', 'blocked']
+export const OPEN = (s) => s === 'todo' || s === 'progress' || s === 'urgent'
 
 export const CATEGORIES = {
   work: { label: 'სამსახური' },
   personal: { label: 'პირადი' },
-  urgent: { label: 'სასწრაფო' },
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
@@ -75,7 +75,7 @@ function rangeKeys(from, to) {
 }
 
 // ---------- sort ----------
-const rank = { progress: 0, todo: 1, done: 2, blocked: 3 }
+const rank = { urgent: 0, progress: 1, todo: 2, done: 3, blocked: 4 }
 export function sortTasks(list, now = new Date()) {
   return [...list].sort((a, b) => {
     const oa = isOverdue(a, now) ? 0 : 1, ob = isOverdue(b, now) ? 0 : 1
@@ -88,6 +88,11 @@ export function sortTasks(list, now = new Date()) {
 }
 
 // ---------- CSV ----------
+// v1.2: "urgent" moved from a category to a status
+export function migrate(tasks) {
+  return tasks.map((t) => (t.category === 'urgent' ? { ...t, category: null, status: t.status === 'todo' ? 'urgent' : t.status } : t))
+}
+
 export function toCSV(tasks) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const head = ['თარიღი', 'ტასკი', 'სტატუსი', 'ვადა', 'კატეგორია', 'გადმოტანილი (დღე)', 'კომენტარები', 'შექმნილია', 'შესრულდა']
