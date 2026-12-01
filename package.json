@@ -54,7 +54,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "OWNER",
+        "owner": "ISYNC-IRAKLI",
         "repo": "daily-tasks",
         "releaseType": "release"
       }
