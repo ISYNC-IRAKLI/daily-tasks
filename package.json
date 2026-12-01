@@ -1,0 +1,80 @@
+{
+  "name": "daily-tasks",
+  "productName": "Daily Tasks",
+  "version": "1.1.0",
+  "description": "ყოველდღიური ტასკების მენეჯერი",
+  "author": "Daily Tasks",
+  "private": true,
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "dist": "vite build && electron-builder --win nsis",
+    "dist:zip": "vite build && electron-builder --win zip",
+    "dist:mac": "vite build && electron-builder --mac dmg",
+    "release": "vite build && electron-builder --win nsis --publish always"
+  },
+  "build": {
+    "appId": "ge.isync.dailytasks",
+    "productName": "Daily Tasks",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Daily Tasks",
+      "artifactName": "DailyTasks-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "OWNER",
+        "repo": "daily-tasks",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "@fontsource/hanken-grotesk": "^5.3.0",
+    "@fontsource/noto-sans-georgian": "^5.3.0",
+    "electron-updater": "^6.8.11",
+    "lucide-react": "^1.85.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "autoprefixer": "^10.7.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.19",
+    "vite": "^5.4.21"
+  }
+}

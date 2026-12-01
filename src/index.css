@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+body { background: #fff; color: #111; font-size: 15px; -webkit-font-smoothing: antialiased; }
+::selection { background: #111; color: #fff; }
+input, textarea, select, button { font: inherit; color: inherit; }
+input:focus, textarea:focus, select:focus, button:focus { outline: none; }
+button:focus-visible, select:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 3px #111; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #e2e2e2; border-radius: 999px; border: 3px solid #fff; }
+input[type="time"]::-webkit-calendar-picker-indicator { opacity: .45; cursor: pointer; }
+input[type="date"]::-webkit-calendar-picker-indicator { opacity: .45; cursor: pointer; }
+
+@layer components {
+  .pill { @apply inline-flex items-center gap-1.5 rounded-full border border-ink px-3.5 py-1.5 text-[13px] transition-colors hover:bg-ink hover:text-white disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink; }
+  .pill-solid { @apply inline-flex items-center gap-1.5 rounded-full border border-ink bg-ink px-4 py-2 text-[13px] text-white transition hover:bg-white hover:text-ink; }
+  .pill-ghost { @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] text-mute transition-colors hover:text-ink hover:bg-soft; }
+  .label { @apply text-[12px] text-mute; }
+  .field { @apply w-full border-b border-line bg-transparent py-2 transition-colors focus:border-ink; }
+}
